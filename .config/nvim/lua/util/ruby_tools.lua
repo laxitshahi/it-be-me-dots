@@ -137,10 +137,9 @@ local function ensure_bundle(root)
   if not success then
     if not bundle_notified[root] then
       bundle_notified[root] = true
-      local stdout, stderr = job:result()
-      local message = join_output(stderr)
+      local message = join_output(result.stderr)
       if message == '' then
-        message = join_output(stdout)
+        message = join_output(result.stdout)
       end
       local text = ('Ruby tooling disabled for %s. Run `dev up` or `bundle install` to enable Sorbet/RuboCop.'):format(root)
       if message ~= '' then

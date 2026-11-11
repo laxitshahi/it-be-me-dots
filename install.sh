@@ -36,6 +36,7 @@ link_file() {
 # Home directory dotfiles
 link_file "$DOTFILES_DIR/.tmux.conf" "$HOME/.tmux.conf"
 link_file "$DOTFILES_DIR/.p10k.zsh" "$HOME/.p10k.zsh"
+link_file "$DOTFILES_DIR/.pi/agent/extensions/tmux-resurrect.ts" "$HOME/.pi/agent/extensions/tmux-resurrect.ts"
 
 # .config files
 link_file "$DOTFILES_DIR/.config/nvim" "$HOME/.config/nvim"

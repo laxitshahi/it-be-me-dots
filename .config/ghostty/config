@@ -1,3 +1,4 @@
 font-size=20
 macos-option-as-alt = true
+window-inherit-working-directory = true
 macos-titlebar-style = hidden

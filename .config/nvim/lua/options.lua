@@ -4,6 +4,9 @@
 vim.g.mapleader = ' '
 vim.g.maplocalleader = ' '
 
+-- Fix treesitter end_row out of range error on nvim 0.11.x
+vim.g._ts_force_sync_parsing = true
+
 -- [[ Setting options ]]
 -- See `:help vim.o`
 -- NOTE: You can change these options as you wish!
@@ -81,6 +84,31 @@ vim.api.nvim_create_user_command('LineRelPath', function()
   local result = path .. ':' .. line
   vim.fn.setreg('+', result)
   vim.notify('Copied: ' .. result)
+end, {})
+
+vim.api.nvim_create_user_command('GroktFile', function()
+  local full_path = vim.fn.expand '%:p'
+
+  if full_path == '' then
+    vim.notify('No file in current buffer', vim.log.levels.WARN)
+    return
+  end
+
+  local path = full_path:match '/src/(.+)$' or vim.fn.expand '%'
+
+  vim.fn.setreg('+', path)
+
+  local encoded = vim.uri_encode(path)
+  local url = 'https://grokt.shopify.io/results?q=' .. encoded
+
+  if vim.ui and vim.ui.open then
+    vim.ui.open(url)
+  else
+    local opener = vim.fn.has('mac') == 1 and 'open' or 'xdg-open'
+    vim.fn.jobstart({ opener, url }, { detach = true })
+  end
+
+  vim.notify('Copied path and opened Grokt for: ' .. path)
 end, {})
 
 -- Auto refresh file on file change from other sources?

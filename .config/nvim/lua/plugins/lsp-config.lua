@@ -7,10 +7,6 @@ return {
       'williamboman/mason-lspconfig.nvim',
       { 'j-hui/fidget.nvim', opts = {} },
       'folke/neodev.nvim',
-      {
-        'pmizio/typescript-tools.nvim',
-        dependencies = { 'nvim-lua/plenary.nvim', 'neovim/nvim-lspconfig' },
-      },
     },
     config = function()
       -- Setup neovim lua configuration
@@ -38,6 +34,37 @@ return {
             },
           },
         },
+        -- TypeScript / JavaScript via typescript-language-server (lspconfig's `ts_ls`).
+        -- Replaces typescript-tools.nvim (broken on nvim 0.11, upstream dormant).
+        -- lspconfig's bundled ts_ls config provides cmd (prefers repo-local
+        -- node_modules/.bin), filetypes, root_dir, and organize-imports actions;
+        -- we only layer on inlay-hint preferences here.
+        ts_ls = {
+          settings = {
+            typescript = {
+              inlayHints = {
+                includeInlayParameterNameHints = 'all',
+                includeInlayParameterNameHintsWhenArgumentMatchesName = false,
+                includeInlayFunctionParameterTypeHints = true,
+                includeInlayVariableTypeHints = true,
+                includeInlayPropertyDeclarationTypeHints = true,
+                includeInlayFunctionLikeReturnTypeHints = true,
+                includeInlayEnumMemberValueHints = true,
+              },
+            },
+            javascript = {
+              inlayHints = {
+                includeInlayParameterNameHints = 'all',
+                includeInlayParameterNameHintsWhenArgumentMatchesName = false,
+                includeInlayFunctionParameterTypeHints = true,
+                includeInlayVariableTypeHints = true,
+                includeInlayPropertyDeclarationTypeHints = true,
+                includeInlayFunctionLikeReturnTypeHints = true,
+                includeInlayEnumMemberValueHints = true,
+              },
+            },
+          },
+        },
       }
 
       -- Setup Mason
@@ -53,10 +80,25 @@ return {
 
       require('mason-lspconfig').setup {
         ensure_installed = servers_to_install,
-        -- Avoid auto-starting `ts_ls` (typescript-language-server) because it
-        -- conflicts with `typescript-tools.nvim` for TS/JS buffers.
-        automatic_enable = { exclude = { 'ts_ls' } },
+        -- `expert` (Elixir) is configured + enabled manually below, so keep
+        -- Mason from auto-enabling it. `ts_ls` is handled via the servers loop.
+        automatic_enable = { exclude = { 'expert' } },
       }
+
+      -- TEMP: stub so none-ls's vim.lsp.start() doesn't crash on 0.11 config validation.
+      -- Remove when migrating to conform.nvim + nvim-lint.
+      vim.lsp.config('null-ls', {
+        filetypes = {},
+        cmd = { 'nvim' },
+      })
+
+      -- Expert (Elixir LSP) — built from source, symlinked to system ERTS
+      vim.lsp.config('expert', {
+        cmd = { vim.fn.expand('~/.local/share/expert-lsp/bin/start_expert'), '--stdio' },
+        filetypes = { 'elixir', 'eelixir', 'heex', 'surface' },
+        root_markers = { 'mix.exs', '.git' },
+      })
+      vim.lsp.enable('expert')
 
       -- Set GLOBAL capabilities for all LSP servers (Neovim 0.11+ way)
       vim.lsp.config('*', {
@@ -79,65 +121,17 @@ return {
         vim.lsp.enable(name)
       end
 
-      -- Setup typescript-tools
-      -- IMPORTANT: `typescript-tools.nvim` replaces `ts_ls` (typescript-language-server).
-      -- Ensure `ts_ls` isn't enabled elsewhere (e.g. via Mason auto-enable).
-      vim.lsp.enable('ts_ls', false)
-      require('typescript-tools').setup {
-        -- Disable formatting from tsserver; prefer prettierd/null-ls for JS/TS formatting.
-        on_attach = function(client)
-          client.server_capabilities.documentFormattingProvider = false
-          client.server_capabilities.documentRangeFormattingProvider = false
-        end,
-        -- Make sure the TS server picks the nearest project tsconfig/jsconfig.
-        root_dir = function(bufnr, on_dir)
-          local fname = vim.api.nvim_buf_get_name(bufnr)
-          if fname == '' then
-            return
-          end
-
-          local ok, lspconfig_util = pcall(require, 'lspconfig.util')
-          if not ok then
-            on_dir(vim.fn.getcwd())
-            return
-          end
-
-          local root = lspconfig_util.root_pattern('tsconfig.json', 'jsconfig.json', 'package.json', '.git')(fname)
-            or vim.fn.getcwd()
-
-          local node_modules_index = root:find('node_modules', 1, true)
-          if node_modules_index and node_modules_index > 0 then
-            root = root:sub(1, node_modules_index - 2)
-          end
-
-          on_dir(root)
-        end,
-        settings = {
-          separate_diagnostic_server = true,
-          publish_diagnostic_on = 'insert_leave',
-          jsx_close_tag = {
-            enable = true,
-            filetypes = { 'javascriptreact', 'typescriptreact' },
-          },
-          tsserver_file_preferences = {
-            includeInlayParameterNameHints = 'all',
-            includeInlayVariableTypeHints = true,
-            includeInlayPropertyDeclarationTypeHints = true,
-            includeInlayFunctionParameterTypeHints = true,
-            includeInlayEnumMemberValueHints = true,
-            includeInlayFunctionLikeReturnTypeHints = true,
-            includeCompletionsForModuleExports = true,
-            includeCompletionsForImportStatements = true,
-          },
-          complete_function_calls = true,
-          include_completions_with_insert_text = true,
-        },
-      }
-
       -- LspAttach autocmd - modern way to set keybindings for ALL LSP servers
       vim.api.nvim_create_autocmd('LspAttach', {
         callback = function(args)
           local bufnr = args.buf
+
+          -- Prefer prettier/null-ls for JS/TS formatting; turn off tsserver formatting.
+          local client = vim.lsp.get_client_by_id(args.data.client_id)
+          if client and client.name == 'ts_ls' then
+            client.server_capabilities.documentFormattingProvider = false
+            client.server_capabilities.documentRangeFormattingProvider = false
+          end
 
           local nmap = function(keys, func, desc)
             vim.keymap.set('n', keys, func, { buffer = bufnr, desc = 'LSP: ' .. desc })
